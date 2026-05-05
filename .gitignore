@@ -1,0 +1,66 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+*.whl
+.venv/
+venv/
+env/
+.env
+!.env.example
+*.pyo
+
+# Alembic
+alembic/versions/__pycache__/
+
+# Node
+node_modules/
+dist/
+.pnpm-store/
+*.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+*.log.*
+
+# Local data and source documents
+*.db
+*.sqlite
+*.sqlite3
+*.pdf
+*.doc
+*.docx
+*.zip
+*.7z
+data/
+uploads/
+storage/
+minio/
+
+# Docker
+.docker/
+
+# Coverage
+.coverage
+htmlcov/
+.pytest_cache/
+
+# Temp
+tmp/
+temp/
