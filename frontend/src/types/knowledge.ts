@@ -1,12 +1,24 @@
 export type EntityType =
   | 'problem'
   | 'scenario'
+  | 'task'
   | 'theory'
+  | 'method_family'
   | 'method'
   | 'technology'
   | 'tool'
   | 'data_object'
+  | 'data_source'
+  | 'process_step'
   | 'outcome'
+  | 'constraint'
+  | 'case'
+  | 'place'
+  | 'person'
+  | 'organization'
+  | 'work'
+  | 'project'
+  | 'event'
 
 export interface KnowledgeEntity {
   id: string
@@ -55,10 +67,32 @@ export interface DocumentMention {
   evidence_text: string | null
 }
 
+export interface ExtractionCandidate {
+  id: string
+  document_id: string
+  chunk_id: string | null
+  candidate_type: 'entity' | 'relation' | string
+  status: string
+  source: string
+  confidence: number
+  entity_type: string | null
+  name: string | null
+  relation_type: string | null
+  source_name: string | null
+  source_type: string | null
+  target_name: string | null
+  target_type: string | null
+  evidence_text: string | null
+  reason: string | null
+  metadata: Record<string, unknown>
+  created_at: string | null
+}
+
 export interface DocumentKnowledge {
   chunks: DocumentChunk[]
   mentions: DocumentMention[]
   relations: KnowledgeRelation[]
+  candidates: ExtractionCandidate[]
 }
 
 export interface RecommendationRequest {
@@ -75,6 +109,26 @@ export interface RecommendationEvidence {
   source: string | null
   evidence_texts: string[]
   relation?: string | null
+}
+
+export interface EvidenceCard {
+  role: string
+  role_label: string
+  summary: string
+  source_type: string
+  source_title: string
+  source_label: string
+  document_id: string | null
+  url: string | null
+  reference_index: number | null
+  evidence_text: string | null
+  confidence: number
+}
+
+export interface RecommendationTraceStep {
+  stage: string
+  detail: string
+  items: string[]
 }
 
 export interface OnlineCase {
@@ -104,6 +158,7 @@ export interface RecommendationPlan {
   constraint_matches: string[]
   reasons: string[]
   evidence_documents: RecommendationEvidence[]
+  evidence_chain: RecommendationTraceStep[]
 }
 
 export interface RecommendationResponse {
@@ -123,6 +178,44 @@ export interface GraphReasoningStep {
   items: string[]
 }
 
+export interface RouteEvidenceLink {
+  label: string
+  source_type: string
+  title: string
+  url: string | null
+  reference_index: number | null
+  evidence_text: string | null
+}
+
+export interface RouteOptionPlan {
+  title: string
+  summary: string
+  toolchain: string
+  suitable_for: string
+  tradeoffs: string[]
+}
+
+export interface StructuredTechnologyRoute {
+  project_goal: string
+  data_materials: string[]
+  core_tasks: string[]
+  recommended_methods: string[]
+  recommended_tools: string[]
+  tool_combinations: string[]
+  option_plans: RouteOptionPlan[]
+  workflow_steps: string[]
+  expected_outputs: string[]
+  risks: string[]
+  alternatives: string[]
+  evidence_links: RouteEvidenceLink[]
+}
+
+export interface QualityCheckItem {
+  name: string
+  status: 'pass' | 'warn' | 'fail' | 'running' | string
+  detail: string
+}
+
 export interface SolutionReportRequest extends RecommendationRequest {
   audience?: string
   max_plans?: number
@@ -135,7 +228,10 @@ export interface SolutionReportResponse {
   parsed_entities: KnowledgeEntity[]
   plans: RecommendationPlan[]
   evidence_documents: RecommendationEvidence[]
+  evidence_cards: EvidenceCard[]
   online_cases: OnlineCase[]
   graph_reasoning: GraphReasoningStep[]
   agent_steps: SolutionAgentStep[]
+  structured_route: StructuredTechnologyRoute | null
+  quality_checks: QualityCheckItem[]
 }

@@ -28,6 +28,12 @@ uv sync
 pip install -e .
 ```
 
+如果要启用本地中文 embedding 模型增强 RAG 检索，可额外安装：
+
+```bash
+uv sync --extra embeddings
+```
+
 ### 3. 初始化数据库
 
 确保 PostgreSQL 已启动，然后执行：
@@ -88,3 +94,26 @@ alembic upgrade head
 # 回滚一步
 alembic downgrade -1
 ```
+
+## 本地 RAG 向量
+
+系统默认使用内置 hash 向量，不需要外部 API key，也不需要下载模型。已解析文献的分块向量可以用下面命令回填：
+
+```bash
+uv run python scripts/build_local_vectors.py --backend hash
+```
+
+如果本机已经安装 `sentence-transformers`，并在 `.env` 中配置了本地模型：
+
+```bash
+LOCAL_EMBEDDING_BACKEND=sentence-transformers
+LOCAL_EMBEDDING_MODEL=BAAI/bge-m3
+```
+
+就可以生成真正的 dense embedding：
+
+```bash
+uv run python scripts/build_local_vectors.py --backend all
+```
+
+推荐生成时会自动把关键词、知识图谱关系、hash 向量和 dense 向量合并排序；没有 dense 向量时会自动退回 hash 向量。

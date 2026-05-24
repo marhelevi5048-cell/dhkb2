@@ -9,6 +9,7 @@ from sqlalchemy.orm import selectinload
 from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
 from app.models.document_entity_mention import DocumentEntityMention
+from app.models.extraction_candidate import ExtractionCandidate
 from app.models.knowledge_entity import KnowledgeEntity
 from app.models.knowledge_relation import KnowledgeRelation
 
@@ -18,6 +19,7 @@ class KnowledgeRepository:
         self.db = db
 
     async def clear_document_results(self, document_id: uuid.UUID) -> None:
+        await self.clear_document_candidates(document_id)
         await self.db.execute(
             delete(KnowledgeRelation).where(KnowledgeRelation.document_id == document_id)
         )
@@ -26,6 +28,11 @@ class KnowledgeRepository:
         )
         await self.db.execute(
             delete(DocumentChunk).where(DocumentChunk.document_id == document_id)
+        )
+
+    async def clear_document_candidates(self, document_id: uuid.UUID) -> None:
+        await self.db.execute(
+            delete(ExtractionCandidate).where(ExtractionCandidate.document_id == document_id)
         )
 
     async def create_chunks(self, document_id: uuid.UUID, chunks: list[dict]) -> list[DocumentChunk]:
@@ -138,6 +145,253 @@ class KnowledgeRepository:
         await self.db.refresh(relation)
         return relation
 
+    async def create_extraction_candidates(
+        self,
+        document_id: uuid.UUID,
+        candidates: list[dict],
+        chunk_id_map: dict[int, uuid.UUID],
+    ) -> list[ExtractionCandidate]:
+        rows: list[ExtractionCandidate] = []
+        for item in candidates:
+            row = ExtractionCandidate(
+                document_id=document_id,
+                chunk_id=chunk_id_map.get(item.get("chunk_index")),
+                candidate_type=item["candidate_type"],
+                status=item.get("status", "pending"),
+                source=item.get("source", "term_mining"),
+                confidence=int(item.get("confidence") or 50),
+                entity_type=item.get("entity_type"),
+                name=item.get("name"),
+                relation_type=item.get("relation_type"),
+                source_name=item.get("source_name"),
+                source_type=item.get("source_type"),
+                target_name=item.get("target_name"),
+                target_type=item.get("target_type"),
+                evidence_text=item.get("evidence_text"),
+                reason=item.get("reason"),
+                metadata_=item.get("metadata", {}),
+            )
+            self.db.add(row)
+            rows.append(row)
+        await self.db.flush()
+        return rows
+
+    async def list_extraction_candidates(
+        self,
+        document_id: uuid.UUID | None = None,
+        status: str | None = None,
+        candidate_type: str | None = None,
+        entity_type: str | None = None,
+        keyword: str | None = None,
+        min_confidence: int | None = None,
+        limit: int = 200,
+    ) -> list[ExtractionCandidate]:
+        q = select(ExtractionCandidate)
+        if document_id:
+            q = q.where(ExtractionCandidate.document_id == document_id)
+        if status:
+            q = q.where(ExtractionCandidate.status == status)
+        if candidate_type:
+            q = q.where(ExtractionCandidate.candidate_type == candidate_type)
+        if entity_type:
+            q = q.where(
+                or_(
+                    ExtractionCandidate.entity_type == entity_type,
+                    ExtractionCandidate.source_type == entity_type,
+                    ExtractionCandidate.target_type == entity_type,
+                )
+            )
+        if keyword:
+            pattern = f"%{keyword}%"
+            q = q.where(
+                or_(
+                    ExtractionCandidate.name.ilike(pattern),
+                    ExtractionCandidate.source_name.ilike(pattern),
+                    ExtractionCandidate.target_name.ilike(pattern),
+                    ExtractionCandidate.evidence_text.ilike(pattern),
+                    ExtractionCandidate.reason.ilike(pattern),
+                )
+            )
+        if min_confidence is not None:
+            q = q.where(ExtractionCandidate.confidence >= min_confidence)
+        q = q.order_by(ExtractionCandidate.confidence.desc(), ExtractionCandidate.created_at.desc()).limit(limit)
+        result = await self.db.execute(q)
+        return list(result.scalars().all())
+
+    async def review_extraction_candidates(
+        self,
+        candidate_ids: list[uuid.UUID],
+        status: str,
+    ) -> list[ExtractionCandidate]:
+        rows: list[ExtractionCandidate] = []
+        for candidate_id in candidate_ids:
+            row = await self.review_extraction_candidate(candidate_id, status)
+            if row:
+                rows.append(row)
+        return rows
+
+    async def review_extraction_candidate(
+        self,
+        candidate_id: uuid.UUID,
+        status: str,
+    ) -> ExtractionCandidate | None:
+        result = await self.db.execute(
+            select(ExtractionCandidate).where(ExtractionCandidate.id == candidate_id)
+        )
+        candidate = result.scalar_one_or_none()
+        if not candidate:
+            return None
+
+        if status == "accepted" and candidate.status != "accepted":
+            await self._accept_extraction_candidate(candidate)
+
+        candidate.status = status
+        candidate.updated_at = datetime.now(timezone.utc)
+        candidate.metadata_ = {
+            **(candidate.metadata_ or {}),
+            "reviewed_at": candidate.updated_at.isoformat(),
+            "review_status": status,
+        }
+        await self.db.flush()
+        await self.db.refresh(candidate)
+        return candidate
+
+    async def _accept_extraction_candidate(self, candidate: ExtractionCandidate) -> None:
+        if candidate.candidate_type == "entity":
+            if not candidate.entity_type or not candidate.name:
+                raise ValueError("候选实体缺少类型或名称")
+            entity = await self.get_or_create_entity(
+                entity_type=candidate.entity_type,
+                name=candidate.name,
+                description=candidate.reason,
+                metadata={
+                    "source": "reviewed_extraction_candidate",
+                    "candidate_id": str(candidate.id),
+                    "confidence": candidate.confidence,
+                },
+            )
+            await self._create_or_update_candidate_mention(candidate, entity.id)
+            return
+
+        if candidate.candidate_type == "relation":
+            required = [
+                candidate.source_type,
+                candidate.source_name,
+                candidate.target_type,
+                candidate.target_name,
+                candidate.relation_type,
+            ]
+            if not all(required):
+                raise ValueError("候选关系缺少来源、目标或关系类型")
+            source_entity = await self.get_or_create_entity(
+                entity_type=candidate.source_type or "unknown",
+                name=candidate.source_name or "",
+                metadata={
+                    "source": "reviewed_extraction_candidate",
+                    "candidate_id": str(candidate.id),
+                },
+            )
+            target_entity = await self.get_or_create_entity(
+                entity_type=candidate.target_type or "unknown",
+                name=candidate.target_name or "",
+                metadata={
+                    "source": "reviewed_extraction_candidate",
+                    "candidate_id": str(candidate.id),
+                },
+            )
+            await self._create_or_update_candidate_relation(
+                candidate,
+                source_entity.id,
+                target_entity.id,
+            )
+            return
+
+        raise ValueError(f"不支持的候选类型: {candidate.candidate_type}")
+
+    async def _create_or_update_candidate_mention(
+        self,
+        candidate: ExtractionCandidate,
+        entity_id: uuid.UUID,
+    ) -> DocumentEntityMention:
+        result = await self.db.execute(
+            select(DocumentEntityMention).where(
+                DocumentEntityMention.document_id == candidate.document_id,
+                DocumentEntityMention.chunk_id == candidate.chunk_id,
+                DocumentEntityMention.entity_id == entity_id,
+            )
+        )
+        mention = result.scalar_one_or_none()
+        if mention:
+            mention.frequency += 1
+            if not mention.evidence_text:
+                mention.evidence_text = candidate.evidence_text
+            mention.metadata_ = {
+                **(mention.metadata_ or {}),
+                "reviewed_candidate_id": str(candidate.id),
+                "candidate_confidence": candidate.confidence,
+            }
+            await self.db.flush()
+            await self.db.refresh(mention)
+            return mention
+
+        return await self.create_mention(
+            document_id=candidate.document_id,
+            chunk_id=candidate.chunk_id,
+            entity_id=entity_id,
+            frequency=1,
+            evidence_text=candidate.evidence_text,
+            metadata={
+                "source": "reviewed_extraction_candidate",
+                "candidate_id": str(candidate.id),
+                "candidate_confidence": candidate.confidence,
+            },
+        )
+
+    async def _create_or_update_candidate_relation(
+        self,
+        candidate: ExtractionCandidate,
+        source_entity_id: uuid.UUID,
+        target_entity_id: uuid.UUID,
+    ) -> KnowledgeRelation:
+        result = await self.db.execute(
+            select(KnowledgeRelation).where(
+                KnowledgeRelation.source_entity_id == source_entity_id,
+                KnowledgeRelation.target_entity_id == target_entity_id,
+                KnowledgeRelation.relation_type == candidate.relation_type,
+                KnowledgeRelation.document_id == candidate.document_id,
+                KnowledgeRelation.chunk_id == candidate.chunk_id,
+            )
+        )
+        relation = result.scalar_one_or_none()
+        weight = max(1, min(10, candidate.confidence // 10))
+        if relation:
+            relation.weight = max(relation.weight, weight)
+            if not relation.evidence_text:
+                relation.evidence_text = candidate.evidence_text
+            relation.metadata_ = {
+                **(relation.metadata_ or {}),
+                "reviewed_candidate_id": str(candidate.id),
+                "candidate_confidence": candidate.confidence,
+            }
+            await self.db.flush()
+            await self.db.refresh(relation)
+            return relation
+
+        return await self.create_relation(
+            source_entity_id=source_entity_id,
+            target_entity_id=target_entity_id,
+            relation_type=candidate.relation_type or "related_to",
+            weight=weight,
+            document_id=candidate.document_id,
+            chunk_id=candidate.chunk_id,
+            evidence_text=candidate.evidence_text,
+            metadata={
+                "source": "reviewed_extraction_candidate",
+                "candidate_id": str(candidate.id),
+                "candidate_confidence": candidate.confidence,
+            },
+        )
+
     async def list_entities(self, entity_type: str | None = None, keyword: str | None = None) -> list[dict]:
         q = (
             select(KnowledgeEntity, func.coalesce(func.sum(DocumentEntityMention.frequency), 0).label("frequency"))
@@ -195,10 +449,16 @@ class KnowledgeRepository:
             .where(KnowledgeRelation.document_id == document_id)
             .order_by(KnowledgeRelation.weight.desc())
         )
+        candidates_result = await self.db.execute(
+            select(ExtractionCandidate)
+            .where(ExtractionCandidate.document_id == document_id)
+            .order_by(ExtractionCandidate.confidence.desc(), ExtractionCandidate.created_at.desc())
+        )
         return {
             "chunks": list(chunks_result.scalars().all()),
             "mentions": list(mentions_result.scalars().all()),
             "relations": list(relations_result.scalars().all()),
+            "candidates": list(candidates_result.scalars().all()),
         }
 
     async def list_documents_by_ids(self, document_ids: set[uuid.UUID]) -> dict[uuid.UUID, Document]:

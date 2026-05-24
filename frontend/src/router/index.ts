@@ -52,6 +52,11 @@ const router = createRouter({
           name: 'SystemInfo',
           component: () => import('@/views/system/SystemInfo.vue'),
         },
+        {
+          path: 'system/model',
+          name: 'ModelIntegration',
+          component: () => import('@/views/system/ModelIntegration.vue'),
+        },
       ],
     },
   ],

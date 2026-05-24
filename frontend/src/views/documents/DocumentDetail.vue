@@ -156,6 +156,15 @@ const relationColumns = [
   { title: '权重', dataIndex: 'weight', key: 'weight', width: 80 },
 ]
 
+const candidateColumns = [
+  { title: '类型', dataIndex: 'candidate_type', key: 'candidate_type', width: 90 },
+  { title: '候选项', dataIndex: 'name', key: 'name', width: 180 },
+  { title: '关系/目标', dataIndex: 'target_name', key: 'target_name', width: 220 },
+  { title: '置信度', dataIndex: 'confidence', key: 'confidence', width: 90 },
+  { title: '依据', dataIndex: 'reason', key: 'reason', width: 220, ellipsis: true },
+  { title: '证据', dataIndex: 'evidence_text', key: 'evidence_text', ellipsis: true },
+]
+
 onMounted(fetchDetail)
 </script>
 
@@ -248,9 +257,10 @@ onMounted(fetchDetail)
 
         <Card title="解析结果" :bordered="false" style="margin-bottom:16px">
           <Row :gutter="16" style="margin-bottom:16px">
-            <Col :span="8"><Tag color="blue">切片 {{ knowledge?.chunks.length || 0 }}</Tag></Col>
-            <Col :span="8"><Tag color="green">实体 {{ knowledge?.mentions.length || 0 }}</Tag></Col>
-            <Col :span="8"><Tag color="purple">关系 {{ knowledge?.relations.length || 0 }}</Tag></Col>
+            <Col :span="6"><Tag color="blue">切片 {{ knowledge?.chunks.length || 0 }}</Tag></Col>
+            <Col :span="6"><Tag color="green">实体 {{ knowledge?.mentions.length || 0 }}</Tag></Col>
+            <Col :span="6"><Tag color="purple">关系 {{ knowledge?.relations.length || 0 }}</Tag></Col>
+            <Col :span="6"><Tag color="orange">候选 {{ knowledge?.candidates?.length || 0 }}</Tag></Col>
           </Row>
 
           <Table
@@ -279,6 +289,47 @@ onMounted(fetchDetail)
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'relation_type'">
                 <Tag color="green">{{ RELATION_TYPE_LABELS[record.relation_type] || record.relation_type }}</Tag>
+              </template>
+            </template>
+          </Table>
+
+          <Table
+            :data-source="knowledge?.candidates || []"
+            :columns="candidateColumns"
+            row-key="id"
+            size="small"
+            :pagination="{ pageSize: 6 }"
+            style="margin-bottom:16px"
+          >
+            <template #title>候选抽取结果（未入正式图谱）</template>
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'candidate_type'">
+                <Tag :color="record.candidate_type === 'entity' ? 'blue' : 'orange'">
+                  {{ record.candidate_type === 'entity' ? '实体' : '关系' }}
+                </Tag>
+              </template>
+              <template v-else-if="column.key === 'name'">
+                <span v-if="record.candidate_type === 'entity'">
+                  {{ record.name }}
+                  <Tag v-if="record.entity_type" color="blue" style="margin-left:6px">
+                    {{ ENTITY_TYPE_LABELS[record.entity_type] || record.entity_type }}
+                  </Tag>
+                </span>
+                <span v-else>
+                  {{ record.source_name }}
+                  <Tag color="green" style="margin-left:6px">
+                    {{ RELATION_TYPE_LABELS[record.relation_type] || record.relation_type }}
+                  </Tag>
+                </span>
+              </template>
+              <template v-else-if="column.key === 'target_name'">
+                <span v-if="record.candidate_type === 'relation'">{{ record.target_name }}</span>
+                <span v-else>-</span>
+              </template>
+              <template v-else-if="column.key === 'confidence'">
+                <Tag :color="record.confidence >= 75 ? 'green' : record.confidence >= 60 ? 'orange' : 'default'">
+                  {{ record.confidence }}
+                </Tag>
               </template>
             </template>
           </Table>

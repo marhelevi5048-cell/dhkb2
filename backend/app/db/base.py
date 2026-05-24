@@ -18,6 +18,7 @@ def _import_models() -> None:
         "app.models.knowledge_entity",
         "app.models.document_entity_mention",
         "app.models.knowledge_relation",
+        "app.models.extraction_candidate",
     ]:
         _importlib.import_module(_mod)
 

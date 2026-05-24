@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { Badge, Button, Card, Col, Descriptions, DescriptionsItem, Row, Spin, Tag, Typography } from 'ant-design-vue'
+import { Alert, Badge, Button, Card, Col, Descriptions, DescriptionsItem, Row, Spin, Tag, Typography } from 'ant-design-vue'
 import { ReloadOutlined } from '@ant-design/icons-vue'
 import { get } from '@/api/request'
 
@@ -10,6 +10,15 @@ interface HealthData {
   env: string
   database: string
   minio: string
+  llm?: {
+    provider: string
+    enabled: boolean
+    configured: boolean
+    model: string | null
+    base_url: string | null
+    thinking: string | null
+    reasoning_effort: string | null
+  }
 }
 
 const loading = ref(false)
@@ -33,6 +42,16 @@ const statusColor = (s: string) => {
   if (s === 'connected' || s === 'ok') return 'success'
   if (s === 'disconnected') return 'error'
   return 'warning'
+}
+
+const llmStatus = () => {
+  if (!health.value?.llm?.enabled) {
+    return { status: 'default' as const, text: '未启用' }
+  }
+  if (health.value.llm.configured) {
+    return { status: 'success' as const, text: '已配置' }
+  }
+  return { status: 'warning' as const, text: '缺少 API Key' }
 }
 
 onMounted(fetchHealth)
@@ -121,6 +140,62 @@ onMounted(fetchHealth)
           </Col>
         </Row>
       </Card>
+
+      <Card title="外接大模型" :bordered="false" style="margin-top:16px">
+        <Row :gutter="16">
+          <Col :span="12">
+            <Descriptions :column="1" bordered size="small">
+              <DescriptionsItem label="接入状态">
+                <Badge :status="llmStatus().status" :text="llmStatus().text" />
+              </DescriptionsItem>
+              <DescriptionsItem label="Provider">
+                <Tag :color="health?.llm?.provider === 'deepseek' ? 'blue' : 'default'">
+                  {{ health?.llm?.provider || 'none' }}
+                </Tag>
+              </DescriptionsItem>
+              <DescriptionsItem label="模型">
+                {{ health?.llm?.model || '-' }}
+              </DescriptionsItem>
+              <DescriptionsItem label="Base URL">
+                {{ health?.llm?.base_url || '-' }}
+              </DescriptionsItem>
+              <DescriptionsItem label="推理模式">
+                {{ health?.llm?.thinking || '未开启' }}
+              </DescriptionsItem>
+              <DescriptionsItem label="推理强度">
+                {{ health?.llm?.reasoning_effort || '-' }}
+              </DescriptionsItem>
+            </Descriptions>
+          </Col>
+          <Col :span="12">
+            <Alert
+              type="info"
+              show-icon
+              message="API Key 只放在后端 .env"
+              description="前端不会显示也不会保存真实 API Key。配置完成后重启后端，再刷新本页即可看到状态。"
+            />
+            <pre class="env-example">LLM_PROVIDER=deepseek
+DEEPSEEK_API_KEY=sk-your_deepseek_api_key
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEEPSEEK_MODEL=deepseek-v4-flash</pre>
+          </Col>
+        </Row>
+      </Card>
     </Spin>
   </div>
 </template>
+
+<style scoped>
+.env-example {
+  background: #f6f8fa;
+  border: 1px solid #e6ebf1;
+  border-radius: 6px;
+  color: #1f2328;
+  font-size: 12px;
+  line-height: 1.7;
+  margin: 12px 0 0;
+  overflow-x: auto;
+  padding: 12px;
+  white-space: pre-wrap;
+}
+</style>

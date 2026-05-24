@@ -1,6 +1,7 @@
 """数字人文选型推荐知识词表。
 
-词表对齐研究设计中的实体范围：问题、场景、理论、方法、技术、工具、对象、成果。
+词表对齐分层本体：研究场景、研究任务、研究问题、研究对象、数据来源、
+理论、方法门类、具体方法、技术、工具、流程步骤、成果和约束。
 抽取层仍采用确定性规则，方便教学演示和结果追溯；后续可以在此基础上接入 LLM 扩展候选词。
 """
 
@@ -43,12 +44,31 @@ LEXICON: dict[str, list[dict]] = {
         },
         {
             "name": "资源关联聚合",
-            "aliases": ["资源聚合", "关联聚合", "多源整合", "数据整合", "资源整合"],
+            "aliases": [
+                "资源聚合",
+                "关联聚合",
+                "多源整合",
+                "数据整合",
+                "资源整合",
+                "interoperability",
+                "semantic interoperability",
+                "data interoperability",
+            ],
             "description": "整合多源异构文献、档案、图像或项目数据。",
         },
         {
             "name": "工具选型与技术路线设计",
-            "aliases": ["工具选型", "技术路线", "方案推荐", "工具推荐", "技术选型"],
+            "aliases": [
+                "工具选型",
+                "技术路线",
+                "方案推荐",
+                "工具推荐",
+                "技术选型",
+                "tool discovery",
+                "tool recommendation",
+                "recommendation system",
+                "recommender system",
+            ],
             "description": "根据任务、对象和约束推荐方法、技术与工具组合。",
         },
         {
@@ -61,12 +81,49 @@ LEXICON: dict[str, list[dict]] = {
         {"name": "古籍整理", "aliases": ["古籍整理", "古籍数字化", "农业古籍", "古籍文本"]},
         {"name": "历史地图", "aliases": ["历史地图", "历史GIS", "古旧地图", "TGIS"]},
         {"name": "文化遗产", "aliases": ["文化遗产", "遗产数字化", "非遗", "非物质文化遗产"]},
-        {"name": "档案开发", "aliases": ["档案开发", "档案数字化", "历史档案", "档案文献"]},
+        {"name": "档案开发", "aliases": ["档案开发", "档案数字化", "历史档案", "档案文献", "archive", "archives"]},
         {"name": "文学研究", "aliases": ["文学研究", "古代文学", "诗词", "文学文本"]},
-        {"name": "数字人文教学", "aliases": ["数字人文教学", "课程教学", "实验教学", "iSchool"]},
+        {"name": "数字人文教学", "aliases": ["数字人文教学", "课程教学", "实验教学", "iSchool", "digital humanities"]},
         {"name": "项目展示", "aliases": ["项目展示", "展览展示", "公共服务", "纪念馆"]},
         {"name": "文献分析", "aliases": ["文献分析", "论文分析", "文献计量", "项目透视"]},
-        {"name": "图书馆服务", "aliases": ["图书馆服务", "高校图书馆", "数字人文服务"]},
+        {"name": "图书馆服务", "aliases": ["图书馆服务", "高校图书馆", "数字人文服务", "digital library", "digital libraries", "GLAM"]},
+    ],
+    "task": [
+        {
+            "name": "文本转写与校对",
+            "aliases": ["文本转写", "转写任务", "众包转写", "人工转写", "校对", "人工校验"],
+            "description": "把图像、扫描件、手稿或古籍资料转成可靠文本，并进行人工校验。",
+        },
+        {
+            "name": "实体标注",
+            "aliases": ["实体标注", "人物标注", "地名标注", "机构标注", "语义标注"],
+            "description": "对文本、图像或表格中的人物、地点、机构、时间等对象进行标注。",
+        },
+        {
+            "name": "关系建模",
+            "aliases": ["关系建模", "关系整理", "关系确认", "关系网络构建", "关系图谱构建"],
+            "description": "把对象之间的合作、共现、从属、传播等关系整理成可计算结构。",
+        },
+        {
+            "name": "空间配准与制图",
+            "aliases": ["空间配准", "地理配准", "地图配准", "地名匹配", "制图"],
+            "description": "把地点、地图和坐标系统对应起来，形成可分析的空间数据。",
+        },
+        {
+            "name": "主题识别",
+            "aliases": ["主题识别", "主题发现", "主题演化", "热点识别"],
+            "description": "识别文本或文献集合中的主题、热点和变化趋势。",
+        },
+        {
+            "name": "工具选型",
+            "aliases": ["工具选型", "工具推荐", "技术路线设计", "方案设计"],
+            "description": "根据研究目标、材料类型和限制条件选择方法、技术和工具。",
+        },
+        {
+            "name": "资源发布",
+            "aliases": ["资源发布", "平台发布", "公众展示", "资源开放", "成果展示"],
+            "description": "把数据、图谱、地图或展陈内容发布为可访问的数字平台或展示页面。",
+        },
     ],
     "theory": [
         {"name": "媒介理论", "aliases": ["媒介理论", "媒介转译"]},
@@ -75,6 +132,51 @@ LEXICON: dict[str, list[dict]] = {
         {"name": "复杂网络理论", "aliases": ["复杂网络理论", "网络理论"]},
         {"name": "信息可视化理论", "aliases": ["信息可视化理论", "可视化理论"]},
         {"name": "协作学习理论", "aliases": ["协作学习", "众包协作", "协作学习理论"]},
+        {"name": "本体理论", "aliases": ["本体理论", "ontology", "ontologies", "ontological", "CIDOC CRM"]},
+        {"name": "关联开放数据理论", "aliases": ["关联开放数据", "Linked Open Data", "LOD", "semantic web"]},
+        {"name": "学术原语", "aliases": ["学术原语", "scholarly primitives"]},
+    ],
+    "method_family": [
+        {
+            "name": "文本分析",
+            "aliases": ["文本分析", "文本挖掘", "语料分析", "自然语言处理分析"],
+            "description": "围绕文本清洗、分词、实体识别、主题识别和语义分析的一组方法。",
+        },
+        {
+            "name": "网络分析",
+            "aliases": ["网络分析", "关系网络分析", "社会关系分析"],
+            "description": "把人物、机构、地点或概念看作节点，把关系看作边，分析结构和位置。",
+        },
+        {
+            "name": "空间人文分析",
+            "aliases": ["空间人文分析", "空间人文", "历史GIS分析", "空间分析", "时空分析"],
+            "description": "把人文材料放入空间或时空坐标中，观察分布、迁徙、路线和区域差异。",
+        },
+        {
+            "name": "知识组织",
+            "aliases": [
+                "知识组织",
+                "知识表示",
+                "本体构建",
+                "知识图谱构建",
+                "taxonomy",
+                "classification",
+                "controlled vocabulary",
+                "knowledge organization",
+                "ontology engineering",
+            ],
+            "description": "用实体、概念、关系和证据组织人文知识，使其可以查询、解释和复用。",
+        },
+        {
+            "name": "可视化叙事",
+            "aliases": ["可视化叙事", "可视化表达", "交互式展示", "知识可视化"],
+            "description": "用图、地图、时间线、仪表盘或交互界面表达研究过程和结果。",
+        },
+        {
+            "name": "文献计量分析",
+            "aliases": ["文献计量分析", "科学计量分析", "研究热点分析"],
+            "description": "基于题录、关键词、引文或作者机构数据分析研究主题和学术结构。",
+        },
     ],
     "method": [
         {"name": "文本挖掘", "aliases": ["文本挖掘", "text mining"]},
@@ -88,6 +190,8 @@ LEXICON: dict[str, list[dict]] = {
         {"name": "关系抽取", "aliases": ["关系抽取", "关系发现", "关系识别"]},
         {"name": "文献计量", "aliases": ["文献计量", "bibliometrics", "科学计量"]},
         {"name": "知识图谱", "aliases": ["知识图谱", "knowledge graph", "语义网络"]},
+        {"name": "本体建模", "aliases": ["本体建模", "ontology modeling", "ontology design", "conceptual model", "conceptual modeling"]},
+        {"name": "关联开放数据", "aliases": ["关联开放数据", "linked open data", "LOD", "linked data"]},
         {"name": "数据可视化", "aliases": ["数据可视化", "可视化分析", "visualization"]},
         {"name": "交互式可视化", "aliases": ["交互式可视化", "交互可视化", "互动可视化", "交互展示"]},
         {"name": "机器学习", "aliases": ["机器学习", "machine learning"]},
@@ -100,12 +204,12 @@ LEXICON: dict[str, list[dict]] = {
         {"name": "GIS", "aliases": ["GIS", "地理信息系统", "地理编码"]},
         {"name": "图数据库", "aliases": ["图数据库", "graph database"]},
         {"name": "向量检索", "aliases": ["向量检索", "vector search", "语义检索"]},
-        {"name": "RAG", "aliases": ["RAG", "检索增强生成"]},
-        {"name": "GraphRAG", "aliases": ["GraphRAG", "图增强检索"]},
+        {"name": "RAG", "aliases": ["RAG", "检索增强生成", "retrieval-augmented generation", "retrieval augmented generation"]},
+        {"name": "GraphRAG", "aliases": ["GraphRAG", "图增强检索", "graph retrieval-augmented generation", "query-focused summarization"]},
         {"name": "大语言模型", "aliases": ["大语言模型", "LLM", "large language model"]},
         {"name": "关系型数据库", "aliases": ["关系型数据库", "PostgreSQL", "MySQL"]},
         {"name": "三维建模", "aliases": ["三维建模", "3D建模", "3D虚拟技术", "XR"]},
-        {"name": "知识表示", "aliases": ["知识表示", "本体", "ontology"]},
+        {"name": "知识表示", "aliases": ["知识表示", "本体", "ontology", "RDF", "SPARQL", "semantic model", "metadata schema"]},
     ],
     "tool": [
         {"name": "Gephi", "aliases": ["Gephi"], "metadata": {"open_source": True, "programming_required": False, "learning_curve": "medium"}},
@@ -129,6 +233,8 @@ LEXICON: dict[str, list[dict]] = {
         {"name": "CiteSpace", "aliases": ["CiteSpace", "Citespace"], "metadata": {"open_source": False, "programming_required": False, "learning_curve": "medium"}},
         {"name": "VOSviewer", "aliases": ["VOSviewer"], "metadata": {"open_source": False, "programming_required": False, "learning_curve": "low"}},
         {"name": "Stellarium", "aliases": ["Stellarium"], "metadata": {"open_source": True, "programming_required": False, "learning_curve": "low"}},
+        {"name": "Wikidata", "aliases": ["Wikidata"], "metadata": {"open_source": True, "programming_required": False, "learning_curve": "medium"}},
+        {"name": "SPARQL", "aliases": ["SPARQL"], "metadata": {"open_source": True, "programming_required": True, "learning_curve": "medium"}},
     ],
     "data_object": [
         {"name": "文本", "aliases": ["文本", "语料", "corpus"]},
@@ -139,12 +245,44 @@ LEXICON: dict[str, list[dict]] = {
         {"name": "音频", "aliases": ["音频", "audio", "声音档案"]},
         {"name": "视频", "aliases": ["视频", "video"]},
         {"name": "元数据", "aliases": ["元数据", "metadata", "题录"]},
+        {"name": "本体概念", "aliases": ["本体概念", "class", "classes", "concept", "concepts", "property", "properties"]},
         {"name": "人物", "aliases": ["人物", "历史人物", "名人", "人物关系", "人名"]},
         {"name": "机构", "aliases": ["机构", "组织", "学术机构", "研究机构"]},
         {"name": "事件", "aliases": ["事件", "历史事件", "活动"]},
         {"name": "作品", "aliases": ["作品", "文学作品", "著作", "文本作品"]},
         {"name": "地点", "aliases": ["地点", "地名", "地理实体"]},
         {"name": "时间", "aliases": ["时间", "年代", "时序"]},
+    ],
+    "data_source": [
+        {"name": "学术论文", "aliases": ["学术论文", "论文", "研究文献", "文献资料"]},
+        {"name": "历史档案", "aliases": ["历史档案", "档案资料", "馆藏档案"]},
+        {"name": "古籍文本", "aliases": ["古籍文本", "古籍文献", "古籍资料"]},
+        {"name": "地图资料", "aliases": ["地图资料", "古旧地图", "历史地图资料"]},
+        {"name": "图像资料", "aliases": ["图像资料", "影像资料", "数字图像"]},
+        {"name": "口述史资料", "aliases": ["口述史", "访谈资料", "口述史资料"]},
+        {"name": "元数据表", "aliases": ["元数据表", "题录数据", "元数据记录"]},
+        {"name": "项目案例", "aliases": ["项目案例", "案例资料", "数字人文项目"]},
+        {"name": "开放数据集", "aliases": ["开放数据集", "open dataset", "open data", "research data"]},
+        {"name": "学术传播数据", "aliases": ["学术传播数据", "scholarly communication", "scholarly metadata"]},
+    ],
+    "process_step": [
+        {"name": "材料整理", "aliases": ["材料整理", "资料整理", "数据整理"]},
+        {"name": "文本清洗", "aliases": ["文本清洗", "数据清洗", "清洗数据"]},
+        {"name": "OCR识别", "aliases": ["OCR识别", "文字识别", "光学字符识别"]},
+        {"name": "实体抽取", "aliases": ["实体抽取", "实体识别", "命名实体识别"]},
+        {"name": "人工校验", "aliases": ["人工校验", "人工核对", "校验"]},
+        {"name": "关系建模", "aliases": ["关系建模", "关系抽取", "关系确认"]},
+        {"name": "可视化呈现", "aliases": ["可视化呈现", "可视化展示", "图谱展示"]},
+        {"name": "证据回溯", "aliases": ["证据回溯", "证据追溯", "来源追溯"]},
+    ],
+    "constraint": [
+        {"name": "开源优先", "aliases": ["开源优先", "开源", "open source"]},
+        {"name": "低代码", "aliases": ["低代码", "不写代码", "不编程", "少代码", "不会编程"]},
+        {"name": "学习曲线低", "aliases": ["学习曲线低", "易上手", "简单", "入门"]},
+        {"name": "小规模数据", "aliases": ["小规模数据", "样本较少", "小型研究"]},
+        {"name": "长期维护", "aliases": ["长期维护", "可持续", "持续更新"]},
+        {"name": "公众展示", "aliases": ["公众展示", "公开展示", "展览展示"]},
+        {"name": "教学演示", "aliases": ["教学演示", "课堂演示", "课程作业"]},
     ],
     "outcome": [
         {"name": "关系矩阵", "aliases": ["关系矩阵", "共现矩阵", "邻接矩阵"]},

@@ -12,14 +12,21 @@ from app.schemas.knowledge import (
     RecommendationPlan,
     RecommendationRequest,
     RecommendationResponse,
+    RecommendationTraceStep,
 )
 from app.services.knowledge_extraction_service import knowledge_extraction_service
 from app.services.knowledge_ontology import (
+    ENTITY_TYPE_LABELS,
     METHOD_INBOUND_RELATIONS,
-    METHOD_TECH_RELATION,
-    METHOD_TOOL_RELATION,
+    METHOD_RECOMMENDATION_TYPES,
+    METHOD_TECH_RELATIONS,
+    METHOD_TOOL_RELATIONS,
     RECOMMENDATION_INPUT_TYPES,
-    TECH_TOOL_RELATION,
+    TECH_TOOL_RELATIONS,
+    TECHNOLOGY_TYPES,
+    TOOL_CHAIN_TEMPLATES,
+    TOOL_ROLE_BY_NAME,
+    TOOL_TYPES,
 )
 
 
@@ -52,7 +59,7 @@ class RecommendationService:
             if key in entity_by_key
         ]
 
-        method_rows = [row for row in entity_rows if row["entity_type"] == "method"]
+        method_rows = [row for row in entity_rows if row["entity_type"] in METHOD_RECOMMENDATION_TYPES]
         method_by_id = {row["id"]: row for row in method_rows}
         relation_index = self._index_relations(relations, entity_by_id)
         centrality = self._centrality(entity_rows, relations, frequency)
@@ -76,20 +83,20 @@ class RecommendationService:
             entity_id = entity["id"]
             entity_type = entity["entity_type"]
 
-            if entity_type == "method":
+            if entity_type in METHOD_RECOMMENDATION_TYPES:
                 method_scores[entity_id] += 90
                 method_reasons[entity_id].append("需求中直接提到了该方法")
                 method_docs[entity_id].update(entity_docs.get(entity_id, set()))
                 continue
 
-            if entity_type == "technology":
+            if entity_type in TECHNOLOGY_TYPES:
                 for method_id, relation in relation_index["tech_to_methods"].get(entity_id, {}).items():
                     method_scores[method_id] += 45 + relation.weight
                     method_reasons[method_id].append(f"匹配到技术：{entity['name']}")
                     method_docs[method_id].update(self._relation_docs(relation, entity_docs, entity_id, method_id))
                 continue
 
-            if entity_type == "tool":
+            if entity_type in TOOL_TYPES:
                 for method_id, relation in relation_index["tool_to_methods"].get(entity_id, {}).items():
                     method_scores[method_id] += 42 + relation.weight
                     method_reasons[method_id].append(f"匹配到工具：{entity['name']}")
@@ -98,7 +105,7 @@ class RecommendationService:
 
             for method_id, relation in relation_index["input_to_methods"].get(entity_id, {}).items():
                 method_scores[method_id] += 55 + relation.weight
-                method_reasons[method_id].append(f"匹配到{entity_type}：{entity['name']}")
+                method_reasons[method_id].append(f"匹配到{self._entity_type_label(entity_type)}：{entity['name']}")
                 method_docs[method_id].update(self._relation_docs(relation, entity_docs, entity_id, method_id))
 
         if not any(score > 0 for score in method_scores.values()):
@@ -138,21 +145,29 @@ class RecommendationService:
             if not source or not target:
                 continue
 
-            if relation.relation_type in METHOD_INBOUND_RELATIONS and target["entity_type"] == "method":
+            if relation.relation_type in METHOD_INBOUND_RELATIONS and target["entity_type"] in METHOD_RECOMMENDATION_TYPES:
                 index["input_to_methods"][source["id"]][target["id"]] = relation
                 index["method_relations"][target["id"]].append(relation)
 
-            if relation.relation_type == METHOD_TECH_RELATION and source["entity_type"] == "method":
+            if (
+                relation.relation_type in {"produces_outcome", "constrained_by"}
+                and source["entity_type"] in METHOD_RECOMMENDATION_TYPES
+                and target["entity_type"] in {"outcome", "constraint"}
+            ):
+                index["input_to_methods"][target["id"]][source["id"]] = relation
+                index["method_relations"][source["id"]].append(relation)
+
+            if relation.relation_type in METHOD_TECH_RELATIONS and source["entity_type"] in METHOD_RECOMMENDATION_TYPES:
                 index["method_to_technologies"][source["id"]][target["id"]] = target
                 index["tech_to_methods"][target["id"]][source["id"]] = relation
                 index["method_relations"][source["id"]].append(relation)
 
-            if relation.relation_type == METHOD_TOOL_RELATION and source["entity_type"] == "method":
+            if relation.relation_type in METHOD_TOOL_RELATIONS and source["entity_type"] in METHOD_RECOMMENDATION_TYPES:
                 index["method_to_tools"][source["id"]][target["id"]] = target
                 index["tool_to_methods"][target["id"]][source["id"]] = relation
                 index["method_relations"][source["id"]].append(relation)
 
-            if relation.relation_type in {TECH_TOOL_RELATION, "compatible_with"} and source["entity_type"] == "technology":
+            if relation.relation_type in TECH_TOOL_RELATIONS and source["entity_type"] in TECHNOLOGY_TYPES:
                 index["tech_to_tools"][source["id"]][target["id"]] = target
                 index["tech_tool_relations"][source["id"]].append(relation)
         return index
@@ -253,14 +268,78 @@ class RecommendationService:
                     score=score,
                     completeness=round(completeness, 2),
                     centrality=round(float(centrality.get(method_id, 0)), 2),
-                    toolchain=self._toolchain(method, technologies, tools),
+                    toolchain=self._toolchain(
+                        method=method,
+                        technologies=technologies,
+                        tools=tools,
+                        request_terms=request_terms,
+                        constraints=constraints,
+                    ),
                     path=self._path(method, technologies, tools),
                     constraint_matches=constraint_matches,
                     reasons=self._unique(reasons)[:6],
                     evidence_documents=evidence,
+                    evidence_chain=self._evidence_chain(
+                        request_terms=request_terms,
+                        method=method,
+                        technologies=technologies,
+                        tools=tools,
+                        reasons=self._unique(reasons)[:6],
+                        evidence=evidence,
+                        constraint_matches=constraint_matches,
+                    ),
                 )
             )
         return sorted(plans, key=lambda item: item.score, reverse=True)
+
+    def _evidence_chain(
+        self,
+        *,
+        request_terms: list[str],
+        method: dict,
+        technologies: list[dict],
+        tools: list[dict],
+        reasons: list[str],
+        evidence: list[RecommendationEvidence],
+        constraint_matches: list[str],
+    ) -> list[RecommendationTraceStep]:
+        matched_terms = self._unique([term for term in request_terms if term])[:8]
+        path_items = self._path(method, technologies, tools)
+        doc_items = [
+            self._reference_line(doc)
+            for doc in evidence[:5]
+        ]
+        return [
+            RecommendationTraceStep(
+                stage="需求命中",
+                detail=(
+                    "系统先把你的问题和限制条件切成可检索的研究对象、任务、方法或工具实体。"
+                    if matched_terms
+                    else "系统没有命中非常明确的需求实体，因此会优先依据图谱中的高频方法和中心路径推荐。"
+                ),
+                items=matched_terms or ["未命中明确词表实体"],
+            ),
+            RecommendationTraceStep(
+                stage="图谱路径",
+                detail="系统在知识图谱中寻找“方法-技术-工具”的可执行路径，而不是只按关键词罗列工具。",
+                items=path_items or [f"方法:{method['name']}"],
+            ),
+            RecommendationTraceStep(
+                stage="推荐依据",
+                detail="这些理由来自实体关系、文献频次、图谱中心性和路径完整度的综合评分。",
+                items=reasons or ["该方法在图谱中有一定文献支持"],
+            ),
+            RecommendationTraceStep(
+                stage="文献证据",
+                detail="优先列出与该路径直接相关的文献，片段越具体，说明图谱关系越容易追溯。",
+                items=doc_items or ["暂无直接文献证据，建议补充或审核更多候选关系"],
+            ),
+            RecommendationTraceStep(
+                stage="约束匹配",
+                detail="最后再检查工具是否符合开源、少代码、学习曲线等限制条件。",
+                items=constraint_matches or ["暂未识别到明确约束匹配"],
+            ),
+        ]
 
     def _path_completeness(self, technologies: list[dict], tools: list[dict], docs: set[uuid.UUID]) -> float:
         score = 0.4
@@ -378,25 +457,141 @@ class RecommendationService:
             score -= 20
         return score
 
-    def _toolchain(self, method: dict, technologies: list[dict], tools: list[dict]) -> list[str]:
-        if not technologies and not tools:
-            return [method["name"]]
-        chain: list[str] = []
-        for tech in technologies[:4]:
-            related_tools = [tool["name"] for tool in tools[:6]]
-            if related_tools:
-                chain.append(f"{method['name']} -> {tech['name']} -> {' / '.join(related_tools[:3])}")
+    def _toolchain(
+        self,
+        *,
+        method: dict,
+        technologies: list[dict],
+        tools: list[dict],
+        request_terms: list[str],
+        constraints: str,
+    ) -> list[str]:
+        constraint_terms = set(constraints.replace("，", " ").replace(",", " ").split())
+        user_context_terms = {
+            *request_terms,
+            *constraint_terms,
+        }
+        graph_context_terms = {
+            method["name"],
+            *(item["name"] for item in technologies),
+        }
+        tool_context_terms = {tool["name"] for tool in tools}
+        available_tools = {tool["name"] for tool in tools}
+        matched_templates = [
+            template
+            for template in TOOL_CHAIN_TEMPLATES
+            if self._template_matches(template["cues"], user_context_terms)
+        ]
+        if not matched_templates:
+            matched_templates = [
+                template
+                for template in TOOL_CHAIN_TEMPLATES
+                if self._template_matches(template["cues"], graph_context_terms)
+            ]
+        if not matched_templates:
+            matched_templates = [
+                template
+                for template in TOOL_CHAIN_TEMPLATES
+                if self._template_matches(template["cues"], tool_context_terms)
+            ]
+        if not matched_templates:
+            matched_templates = TOOL_CHAIN_TEMPLATES[:2]
+
+        no_programming = any(word in constraints for word in ["不会编程", "不编程", "低代码", "少代码"])
+        easy = any(word in constraints for word in ["简单", "入门", "学习曲线低", "易上手"])
+
+        def template_key(template: dict) -> tuple[int, int, int, int, str]:
+            level = template.get("level")
+            user_hits = self._template_hit_count(template["cues"], user_context_terms)
+            graph_hits = self._template_hit_count(template["cues"], graph_context_terms)
+            tool_hits = self._template_hit_count(template["cues"], tool_context_terms)
+            if (no_programming or easy) and level == "beginner":
+                level_rank = 0
+            elif level == "publishing":
+                level_rank = 1
+            elif level == "advanced":
+                level_rank = 3
             else:
-                chain.append(f"{method['name']} -> {tech['name']}")
-        if not chain and tools:
-            chain.append(f"{method['name']} -> {' / '.join(tool['name'] for tool in tools[:3])}")
-        return chain
+                level_rank = 2
+            return (-user_hits, -graph_hits, -tool_hits, level_rank, template["name"])
+
+        chains: list[str] = []
+        for template in sorted(matched_templates, key=template_key):
+            stage_texts = []
+            for stage_name, candidates in template["stages"]:
+                chosen = self._choose_stage_tools(candidates, available_tools, constraints)
+                stage_texts.append(f"{stage_name}（{' / '.join(chosen)}）")
+            chains.append(f"{template['name']}：{' -> '.join(stage_texts)}")
+            if len(chains) >= 4:
+                break
+
+        if not chains:
+            tool_names = [tool["name"] for tool in tools[:4]]
+            tech_names = [tech["name"] for tech in technologies[:3]]
+            if tech_names or tool_names:
+                chains.append(
+                    f"基础工具链｜{method['name']}：方法确认（{method['name']}） -> 技术实现（{' / '.join(tech_names) or '待定'}） -> 工具操作（{' / '.join(tool_names) or '待定'}）"
+                )
+            else:
+                chains.append(f"基础工具链｜{method['name']}：先整理数据表，再根据成果形式补充可视化或数据库工具")
+        return self._unique(chains)
+
+    def _template_matches(self, cues: set[str], context_terms: set[str]) -> bool:
+        return self._template_hit_count(cues, context_terms) > 0
+
+    def _template_hit_count(self, cues: set[str], context_terms: set[str]) -> int:
+        hits = 0
+        for cue in cues:
+            for term in context_terms:
+                if cue and term and (cue in term or term in cue):
+                    hits += 1
+                    break
+        return hits
+
+    def _choose_stage_tools(
+        self,
+        candidates: list[str],
+        available_tools: set[str],
+        constraints: str,
+    ) -> list[str]:
+        generic = {"表格/CSV", "实体表", "关系表", "人工校对"}
+        no_programming = any(word in constraints for word in ["不会编程", "不编程", "低代码", "少代码"])
+        easy = any(word in constraints for word in ["简单", "入门", "学习曲线低", "易上手"])
+
+        def candidate_key(name: str) -> tuple[int, int, str]:
+            roles = TOOL_ROLE_BY_NAME.get(name, set())
+            is_available = name in available_tools or name in generic
+            is_low_code = "low_code" in roles or name in generic
+            if (no_programming or easy) and is_low_code:
+                ease_rank = 0
+            elif "advanced" in roles:
+                ease_rank = 2
+            else:
+                ease_rank = 1
+            return (0 if is_available else 1, ease_rank, name)
+
+        sorted_candidates = sorted(candidates, key=candidate_key)
+        chosen: list[str] = []
+        for name in sorted_candidates:
+            if name not in chosen:
+                chosen.append(name)
+            if len(chosen) >= 2:
+                break
+        return chosen or candidates[:1]
 
     def _path(self, method: dict, technologies: list[dict], tools: list[dict]) -> list[str]:
         path = [f"方法:{method['name']}"]
         path.extend(f"技术:{item['name']}" for item in technologies[:4])
         path.extend(f"工具:{item['name']}" for item in tools[:4])
         return path
+
+    def _reference_line(self, doc: RecommendationEvidence) -> str:
+        authors = "，".join(doc.authors[:3])
+        year = f"，{doc.publication_year}" if doc.publication_year else ""
+        prefix = f"{authors}：" if authors else ""
+        snippet = doc.evidence_texts[0] if doc.evidence_texts else ""
+        suffix = f"。证据：{snippet}" if snippet else ""
+        return f"{prefix}{doc.title}{year}{suffix}"
 
     def _entity_read(self, row: dict) -> KnowledgeEntityRead:
         return KnowledgeEntityRead(
@@ -408,6 +603,9 @@ class RecommendationService:
             metadata=row.get("metadata", {}),
             frequency=row.get("frequency", 0),
         )
+
+    def _entity_type_label(self, entity_type: str) -> str:
+        return ENTITY_TYPE_LABELS.get(entity_type, entity_type)
 
     def _unique(self, values: list[str]) -> list[str]:
         result: list[str] = []

@@ -1,3 +1,4 @@
+import asyncio
 import os
 from contextlib import asynccontextmanager
 
@@ -24,6 +25,9 @@ async def lifespan(app: FastAPI):
         logger.info("MinIO bucket 初始化完成")
     except Exception as e:
         logger.warning(f"MinIO 初始化警告（服务可能尚未就绪）: {e}")
+
+    if settings.LOCAL_EMBEDDING_BACKEND.lower() != "hash" and settings.LOCAL_EMBEDDING_MODEL:
+        asyncio.create_task(_warm_vector_cache())
 
     logger.info(f"{settings.APP_NAME} 启动完成")
     yield
@@ -59,3 +63,16 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
+
+
+async def _warm_vector_cache() -> None:
+    try:
+        from app.db.session import AsyncSessionLocal
+        from app.services.local_vector_service import local_vector_service
+        from app.services.vector_cache_service import vector_chunk_cache_service
+
+        local_vector_service.embed_dense("数字人文知识图谱向量检索预热")
+        async with AsyncSessionLocal() as db:
+            await vector_chunk_cache_service.ensure_loaded(db, version=local_vector_service.dense_version())
+    except Exception as exc:
+        logger.warning(f"内存向量缓存预热失败，将在首次查询时重试：{exc}")

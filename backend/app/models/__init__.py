@@ -5,6 +5,7 @@ from app.models.document_chunk import DocumentChunk
 from app.models.knowledge_entity import KnowledgeEntity
 from app.models.document_entity_mention import DocumentEntityMention
 from app.models.knowledge_relation import KnowledgeRelation
+from app.models.extraction_candidate import ExtractionCandidate
 
 __all__ = [
     "FileObject",
@@ -14,4 +15,5 @@ __all__ = [
     "KnowledgeEntity",
     "DocumentEntityMention",
     "KnowledgeRelation",
+    "ExtractionCandidate",
 ]

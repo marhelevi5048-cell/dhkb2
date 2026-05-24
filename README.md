@@ -136,6 +136,8 @@ pnpm dev
 | GET | /api/v1/knowledge/documents/{id} | 某篇文献的切片、实体、关系 |
 | POST | /api/v1/knowledge/recommendations | 生成工具选型推荐 |
 
+知识本体模型说明见 [KNOWLEDGE_ONTOLOGY_MODEL.md](KNOWLEDGE_ONTOLOGY_MODEL.md)。
+
 ## 已完成功能
 
 | 功能 | 状态 |

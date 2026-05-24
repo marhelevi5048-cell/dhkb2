@@ -102,20 +102,27 @@ backend/app/models/document_chunk.py
 
 知识抽取是系统的核心部分。它会从文献切片中识别数字人文相关概念，并把这些概念保存为知识实体。
 
-当前知识实体主要包括：
+当前知识模型已经从原来的“问题、场景、方法、技术、工具”扩展为分层本体。它会先区分研究场景和研究任务，再区分研究对象、数据来源、方法门类、具体方法、技术、工具和成果。
 
 | 实体类型 | 示例 | 作用 |
 |---|---|---|
-| 问题 problem | 关系发现、文本分析、空间分析 | 表示研究想解决什么问题。 |
-| 场景 scenario | 文化遗产、历史地理、档案管理 | 表示技术应用在哪类数字人文场景。 |
-| 对象 data_object | 人物、地点、图像、档案、文本 | 表示研究对象是什么。 |
+| 研究场景 scenario | 古籍整理、历史地图、文化遗产 | 表示技术应用在哪类数字人文场景。 |
+| 研究任务 task | 文本转写、实体标注、关系建模 | 表示具体要完成什么工作。 |
+| 研究问题 problem | 关系发现、主题演化、空间定位 | 表示研究想解决什么问题。 |
+| 研究对象 data_object | 人物、地点、图像、档案、文本 | 表示研究对象是什么。 |
+| 数据来源 data_source | 学术论文、历史档案、古籍文本 | 表示材料从哪里来。 |
 | 理论 theory | 协作学习、知识组织 | 表示研究背后的理论或思想。 |
-| 方法 method | 知识图谱、社会网络分析、文本挖掘 | 表示解决问题的研究方法。 |
+| 方法门类 method_family | 文本分析、网络分析、空间人文分析 | 表示上位方法类别。 |
+| 具体方法 method | 知识图谱、社会网络分析、主题模型 | 表示可执行的研究方法。 |
 | 技术 technology | NLP、GIS、图数据库、OCR | 表示支撑方法的技术手段。 |
 | 工具 tool | Gephi、Neo4j、QGIS、Voyant Tools | 表示可以实际使用的软件或平台。 |
+| 流程步骤 process_step | 材料整理、实体抽取、证据回溯 | 表示方案执行过程。 |
 | 成果 outcome | 可视化、数据库、平台、地图 | 表示最终可能形成的成果形态。 |
+| 约束 constraint | 开源优先、低代码、学习曲线低 | 表示影响推荐的限制条件。 |
 
 知识抽取采用“词表 + 本体关系 + 共现规则”的轻量方法。它的优点是结果可控、可解释，适合当前课程项目和原型系统。
+
+详细本体模型见 [KNOWLEDGE_ONTOLOGY_MODEL.md](KNOWLEDGE_ONTOLOGY_MODEL.md)。
 
 相关代码：
 
@@ -225,6 +232,17 @@ frontend/src/views/recommendation/Recommendation.vue
 
 推荐页不仅能显示工具路径，还可以生成一段完整、可读的方案说明。它会把图谱推荐结果整理成自然语言，而不是只显示技术术语。
 
+如果已经在“模型接入”页配置了外接大模型，完整方案会采用混合生成方式：
+
+```text
+知识图谱推荐路径
+  + 本地 RAG 文献证据
+  + 线上数字人文案例
+  + 外接大模型组织文本
+```
+
+也就是说，RAG 和图谱负责提供依据，大模型负责把依据整理成更自然、更具体的方案文本。如果外接模型没有配置，或者调用失败，系统会自动回退到本地模板生成，不影响基本使用。
+
 方案内容包括：
 
 ```text
@@ -248,6 +266,8 @@ frontend/src/views/recommendation/Recommendation.vue
 
 ```text
 backend/app/services/solution_agent_service.py
+backend/app/services/llm_client_service.py
+backend/app/services/llm_solution_service.py
 backend/app/services/online_case_service.py
 backend/app/api/v1/knowledge.py
 frontend/src/views/recommendation/Recommendation.vue

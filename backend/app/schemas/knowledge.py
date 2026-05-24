@@ -1,4 +1,6 @@
 import uuid
+from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 
@@ -49,10 +51,41 @@ class DocumentMentionRead(BaseModel):
     evidence_text: str | None
 
 
+class ExtractionCandidateRead(BaseModel):
+    id: uuid.UUID
+    document_id: uuid.UUID
+    chunk_id: uuid.UUID | None = None
+    candidate_type: str
+    status: str
+    source: str
+    confidence: int
+    entity_type: str | None = None
+    name: str | None = None
+    relation_type: str | None = None
+    source_name: str | None = None
+    source_type: str | None = None
+    target_name: str | None = None
+    target_type: str | None = None
+    evidence_text: str | None = None
+    reason: str | None = None
+    metadata: dict = Field(default_factory=dict)
+    created_at: datetime | None = None
+
+
+class ExtractionCandidateReviewRequest(BaseModel):
+    status: str = Field(..., pattern="^(accepted|rejected|pending)$")
+
+
+class ExtractionCandidateBatchReviewRequest(BaseModel):
+    ids: list[uuid.UUID] = Field(default_factory=list, min_length=1, max_length=200)
+    status: str = Field(..., pattern="^(accepted|rejected|pending)$")
+
+
 class DocumentKnowledgeRead(BaseModel):
     chunks: list[DocumentChunkRead]
     mentions: list[DocumentMentionRead]
     relations: list[KnowledgeRelationRead]
+    candidates: list[ExtractionCandidateRead] = Field(default_factory=list)
 
 
 class RecommendationRequest(BaseModel):
@@ -69,6 +102,26 @@ class RecommendationEvidence(BaseModel):
     source: str | None = None
     evidence_texts: list[str] = Field(default_factory=list)
     relation: str | None = None
+
+
+class EvidenceCard(BaseModel):
+    role: str
+    role_label: str
+    summary: str
+    source_type: str
+    source_title: str
+    source_label: str
+    document_id: uuid.UUID | None = None
+    url: str | None = None
+    reference_index: int | None = None
+    evidence_text: str | None = None
+    confidence: int = Field(default=70, ge=0, le=100)
+
+
+class RecommendationTraceStep(BaseModel):
+    stage: str
+    detail: str
+    items: list[str] = Field(default_factory=list)
 
 
 class OnlineCaseRead(BaseModel):
@@ -98,6 +151,7 @@ class RecommendationPlan(BaseModel):
     constraint_matches: list[str] = Field(default_factory=list)
     reasons: list[str] = Field(default_factory=list)
     evidence_documents: list[RecommendationEvidence] = Field(default_factory=list)
+    evidence_chain: list[RecommendationTraceStep] = Field(default_factory=list)
 
 
 class RecommendationResponse(BaseModel):
@@ -117,6 +171,44 @@ class GraphReasoningStep(BaseModel):
     items: list[str] = Field(default_factory=list)
 
 
+class RouteEvidenceLink(BaseModel):
+    label: str
+    source_type: str
+    title: str
+    url: str | None = None
+    reference_index: int | None = None
+    evidence_text: str | None = None
+
+
+class RouteOptionPlan(BaseModel):
+    title: str
+    summary: str
+    toolchain: str
+    suitable_for: str
+    tradeoffs: list[str] = Field(default_factory=list)
+
+
+class StructuredTechnologyRoute(BaseModel):
+    project_goal: str
+    data_materials: list[str] = Field(default_factory=list)
+    core_tasks: list[str] = Field(default_factory=list)
+    recommended_methods: list[str] = Field(default_factory=list)
+    recommended_tools: list[str] = Field(default_factory=list)
+    tool_combinations: list[str] = Field(default_factory=list)
+    option_plans: list[RouteOptionPlan] = Field(default_factory=list)
+    workflow_steps: list[str] = Field(default_factory=list)
+    expected_outputs: list[str] = Field(default_factory=list)
+    risks: list[str] = Field(default_factory=list)
+    alternatives: list[str] = Field(default_factory=list)
+    evidence_links: list[RouteEvidenceLink] = Field(default_factory=list)
+
+
+class QualityCheckItem(BaseModel):
+    name: str
+    status: str
+    detail: str
+
+
 class SolutionReportRequest(RecommendationRequest):
     audience: str | None = Field(default="数字人文课程或项目实践", max_length=200)
     max_plans: int = Field(default=3, ge=1, le=10)
@@ -129,6 +221,9 @@ class SolutionReportResponse(BaseModel):
     parsed_entities: list[KnowledgeEntityRead]
     plans: list[RecommendationPlan]
     evidence_documents: list[RecommendationEvidence] = Field(default_factory=list)
+    evidence_cards: list[EvidenceCard] = Field(default_factory=list)
     online_cases: list[OnlineCaseRead] = Field(default_factory=list)
     graph_reasoning: list[GraphReasoningStep] = Field(default_factory=list)
     agent_steps: list[SolutionAgentStep] = Field(default_factory=list)
+    structured_route: StructuredTechnologyRoute | None = None
+    quality_checks: list[QualityCheckItem] = Field(default_factory=list)

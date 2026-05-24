@@ -10,6 +10,7 @@ from app.db.session import AsyncSessionLocal, engine
 from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
 from app.models.document_entity_mention import DocumentEntityMention
+from app.models.extraction_candidate import ExtractionCandidate
 from app.models.knowledge_entity import KnowledgeEntity
 from app.models.knowledge_relation import KnowledgeRelation
 from app.repositories.document_repository import DocumentRepository
@@ -20,6 +21,7 @@ engine.echo = False
 
 async def reset_graph() -> None:
     async with AsyncSessionLocal() as db:
+        await db.execute(delete(ExtractionCandidate))
         await db.execute(delete(KnowledgeRelation))
         await db.execute(delete(DocumentEntityMention))
         await db.execute(delete(DocumentChunk))

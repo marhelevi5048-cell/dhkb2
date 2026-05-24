@@ -4,7 +4,7 @@ import re
 from collections import defaultdict
 
 from app.services.knowledge_lexicon import iter_terms
-from app.services.knowledge_ontology import RELATION_RULES, SAME_TYPE_RELATIONS
+from app.services.knowledge_ontology import METHOD_FAMILY_BY_METHOD, RELATION_RULES, SAME_TYPE_RELATIONS
 
 
 class KnowledgeExtractionService:
@@ -61,7 +61,45 @@ class KnowledgeExtractionService:
                         "first_position": min(positions) if positions else 0,
                     }
                 )
-        return found
+        return self._with_inferred_method_families(found)
+
+    def _with_inferred_method_families(self, mentions: list[dict]) -> list[dict]:
+        """Attach a broad method-family node to concrete methods.
+
+        Example: if a chunk mentions "命名实体识别", the graph should also know
+        that this belongs to "文本分析".  This gives the ontology a useful
+        concept -> concrete method hierarchy even when the paper only names the
+        concrete method.
+        """
+        by_key = {(item["entity_type"], item["name"]): item for item in mentions}
+        for mention in list(mentions):
+            if mention["entity_type"] != "method":
+                continue
+            family_name = METHOD_FAMILY_BY_METHOD.get(mention["name"])
+            if not family_name:
+                continue
+            key = ("method_family", family_name)
+            existing = by_key.get(key)
+            if existing:
+                existing["frequency"] += mention["frequency"]
+                existing["first_position"] = min(existing["first_position"], mention["first_position"])
+                continue
+            inferred = {
+                "entity_type": "method_family",
+                "name": family_name,
+                "aliases": [family_name],
+                "description": f"由具体方法“{mention['name']}”归入的方法门类。",
+                "metadata": {
+                    "ontology_inferred": True,
+                    "inferred_from": mention["name"],
+                },
+                "frequency": mention["frequency"],
+                "matched_text": mention["matched_text"],
+                "first_position": mention["first_position"],
+            }
+            mentions.append(inferred)
+            by_key[key] = inferred
+        return mentions
 
     def _find_alias_positions(self, text: str, alias: str) -> list[int]:
         if not alias:

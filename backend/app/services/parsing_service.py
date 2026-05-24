@@ -12,6 +12,7 @@ from app.repositories.document_repository import DocumentRepository
 from app.repositories.knowledge_repository import KnowledgeRepository
 from app.schemas.parsing_task import ParsingTaskRead
 from app.services.chunking_service import chunking_service
+from app.services.hybrid_extraction_service import hybrid_extraction_service
 from app.services.knowledge_extraction_service import knowledge_extraction_service
 from app.services.minio_service import minio_service
 from app.services.text_extraction_service import text_extraction_service
@@ -110,6 +111,16 @@ class ParsingService:
         await repo.update_parsing_task(task, progress=65, message="正在抽取知识实体")
 
         mentions, relations = knowledge_extraction_service.extract_from_chunks(chunks)
+        extraction_candidates = await hybrid_extraction_service.extract_candidates(
+            chunks=chunks,
+            rule_mentions=mentions,
+            rule_relations=relations,
+        )
+        await knowledge_repo.create_extraction_candidates(
+            document_id=document_id,
+            candidates=extraction_candidates,
+            chunk_id_map=chunk_id_map,
+        )
         entity_map: dict[tuple[str, str], uuid.UUID] = {}
         for mention in mentions:
             entity = await knowledge_repo.get_or_create_entity(
@@ -158,6 +169,7 @@ class ParsingService:
                 "chunks": len(chunks),
                 "mentions": len(mentions),
                 "relations": len(relations),
+                "extraction_candidates": len(extraction_candidates),
             },
         )
         await repo.update(doc, status="parsed")
