@@ -9,9 +9,12 @@ import type {
   RecommendationResponse,
   SolutionReportRequest,
   SolutionReportResponse,
+  ToolRecommendationRequest,
+  ToolRecommendationResponse,
 } from '@/types/knowledge'
 
 const BASE = '/api/v1/knowledge'
+const RECOMMENDATION_BASE = '/api/v1/recommendations'
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
 
 export type SolutionReportStreamEvent =
@@ -67,6 +70,10 @@ export const knowledgeApi = {
 
   recommend(data: RecommendationRequest) {
     return post<RecommendationResponse>(`${BASE}/recommendations`, data)
+  },
+
+  recommendTools(data: ToolRecommendationRequest) {
+    return post<ToolRecommendationResponse>(`${RECOMMENDATION_BASE}/tools`, data)
   },
 
   solutionReport(data: SolutionReportRequest) {
