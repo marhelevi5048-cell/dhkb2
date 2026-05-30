@@ -166,6 +166,79 @@ export interface RecommendationResponse {
   plans: RecommendationPlan[]
 }
 
+export interface ToolRecommendationRequest {
+  query: string
+  top_k?: number
+  constraints?: Record<string, string>
+}
+
+export interface ResearchTaskProfile {
+  research_object: string[]
+  data_objects: string[]
+  scenario: string[]
+  methods: string[]
+  outputs: string[]
+  constraints: Record<string, string>
+}
+
+export interface ToolScoreBreakdown {
+  scenario_score: number
+  method_score: number
+  data_score: number
+  usability_score: number
+  evidence_score: number
+  constraint_score: number
+}
+
+export interface ToolRecommendationEvidence {
+  document_id: string | null
+  chunk_id: string | null
+  title: string | null
+  text: string
+  source: string | null
+}
+
+export interface ToolRecommendationItem {
+  name: string
+  rank: number
+  score: number
+  score_breakdown: ToolScoreBreakdown
+  reason: string
+  suitable_for: string[]
+  methods: string[]
+  data_objects: string[]
+  outputs: string[]
+  limitations: string[]
+  evidence: ToolRecommendationEvidence[]
+  evidence_note: string | null
+}
+
+export interface EvaluationDimension {
+  name: string
+  weight: number
+  description: string
+}
+
+export interface EvaluationComparisonItem {
+  dimension: string
+  this_system: string
+  general_llm: string
+}
+
+export interface EvaluationFramework {
+  summary: string
+  dimensions: EvaluationDimension[]
+  comparison_with_general_llm: EvaluationComparisonItem[]
+}
+
+export interface ToolRecommendationResponse {
+  task_profile: ResearchTaskProfile
+  top_recommendation: ToolRecommendationItem | null
+  alternatives: ToolRecommendationItem[]
+  all_ranked_tools: ToolRecommendationItem[]
+  evaluation_framework: EvaluationFramework
+}
+
 export interface SolutionAgentStep {
   name: string
   status: string
